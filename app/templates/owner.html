@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docker-container-gate owner page</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --bad:#f85149; --ok:#3fb950; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:22px; margin:0 0 4px; } a { color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px 20px; margin-bottom:14px; }
+  .head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .name { font-weight:600; font-size:16px; } .muted { color:var(--muted); font-size:13px; }
+  code { font:13px ui-monospace,Menlo,monospace; background:#0d1117; border:1px solid var(--border); border-radius:5px; padding:1px 6px; }
+  label.opt { display:block; margin:6px 0; cursor:pointer; }
+  textarea, input[type=number] { background:#0d1117; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px; font:inherit; }
+  textarea { width:100%; height:64px; margin-top:6px; }
+  input[type=number] { width:90px; }
+  button { background:#238636; color:#fff; border:0; border-radius:6px; padding:6px 14px; font:inherit; cursor:pointer; }
+  button.plain { background:transparent; border:1px solid var(--border); color:var(--text); }
+  .row { display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  .msg.err { color:var(--bad); } .msg.ok { color:var(--ok); }
+  .warn { color:#d29922; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Owner page</h1>
+  <p><a href="/">&larr; Back to your apps</a></p>
+  <p class="sub" id="sub">Loading</p>
+  <div id="list"></div>
+</main>
+<script>
+const H = { 'X-Gate-Owner': '1', 'Content-Type': 'application/json' };
+const OPTIONS = [
+  ['private', 'Only me (the node owner)'],
+  ['people', 'Specific people'],
+  ['tailnet', 'All Tailscale users'],
+  ['public', 'Everyone, including the public internet'],
+];
+const cards = {};   // container name to its card elements
+const editing = {}; // container names with unsaved changes, left alone by the refresh
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  kids.forEach(k => e.append(k));
+  return e;
+}
+
+function build(c) {
+  const f = { card: el('div', { className: 'card' }) };
+  f.title = el('div', { className: 'name' });
+  f.meta = el('div', { className: 'muted' });
+  f.head = el('div', { className: 'head' }, el('div', {}, f.title, f.meta));
+  f.radios = OPTIONS.map(([v, text]) => {
+    const r = el('input', { type: 'radio', name: 'mode-' + c.name, value: v });
+    r.addEventListener('change', () => { editing[c.name] = true; f.people.style.display = f.mode() === 'people' ? '' : 'none'; });
+    f.card.append(el('label', { className: 'opt' }, r, ' ' + text));
+    return r;
+  });
+  f.mode = () => (f.radios.find(r => r.checked) || {}).value;
+  f.people = el('textarea', { placeholder: 'alice@example.com, *@example.com' });
+  f.people.addEventListener('input', () => { editing[c.name] = true; });
+  f.port = el('input', { type: 'number', min: 0, max: 65535 });
+  f.port.addEventListener('input', () => { editing[c.name] = true; });
+  f.root = el('input', { type: 'number', min: 0, max: 65535 });
+  f.root.addEventListener('input', () => { editing[c.name] = true; });
+  f.save = el('button', { textContent: 'Save' });
+  f.reset = el('button', { className: 'plain', textContent: 'Back to private' });
+  f.msg = el('span', { className: 'msg' });
+  f.link = el('a', { textContent: 'Open', target: '_blank' });
+  f.warn = el('div', { className: 'warn' });
+  f.state = el('div', { className: 'muted' });
+  f.card.prepend(f.head); f.head.after(f.state);
+  f.card.append(f.people, el('div', { className: 'row' }, 'Port inside the container ', f.port, el('span', { className: 'muted' }, '(0 = detect)')),
+    el('div', { className: 'row' }, 'Gateway port ', f.root, el('span', { className: 'muted' }, '(0 picks one. Everyone apps use 8443 or 10000.)')),
+    f.warn, el('div', { className: 'row' }, f.save, f.reset, f.link, f.msg));
+  f.save.addEventListener('click', () => save(c.name));
+  f.reset.addEventListener('click', () => reset(c.name));
+  return f;
+}
+
+function fill(f, c, force) {
+  f.title.textContent = c.name;
+  f.meta.textContent = c.image + ' · exposes port ' + c.ports.join(', ');
+  f.link.style.display = c.href ? '' : 'none'; f.link.href = c.href || '#';
+  f.state.textContent = c.href ? '' : 'Not exposed yet. Save to expose it.';
+  f.warn.textContent = c.root_error ? 'Could not open the gateway port: ' + c.root_error : '';
+  if (!c.attached) {
+    f.warn.textContent = 'Not on the gateway network, so it cannot be reached yet. Run: ' + c.connect_cmd;
+  } else if (!c.port && !c.root_error) {
+    f.warn.textContent = 'More than one port found. Choose the port the app listens on.';
+  }
+  if (!force && editing[c.name]) return;
+  f.radios.forEach(r => { r.checked = r.value === c.mode; });
+  f.people.value = (c.people || []).join(', ');
+  f.people.style.display = c.mode === 'people' ? '' : 'none';
+  f.port.value = c.port || 0;
+  f.root.value = c.root_port || 0;
+}
+
+async function call(name, method, body) {
+  const r = await fetch('/owner/api/apps/' + encodeURIComponent(name), { method, headers: H, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+async function save(name) {
+  const f = cards[name];
+  f.msg.className = 'msg'; f.msg.textContent = 'Saving';
+  try {
+    const c = await call(name, 'POST', { mode: f.mode(), people: f.people.value, port: Number(f.port.value) || 0, root_port: Number(f.root.value) || 0 });
+    delete editing[name]; fill(f, c, true);
+    f.msg.className = 'msg ok'; f.msg.textContent = 'Saved. Anyone no longer allowed is disconnected.';
+  } catch (e) { f.msg.className = 'msg err'; f.msg.textContent = e.message; }
+}
+
+async function reset(name) {
+  const f = cards[name];
+  try { const c = await call(name, 'DELETE'); delete editing[name]; fill(f, c, true); f.msg.className = 'msg ok'; f.msg.textContent = 'Reset.'; }
+  catch (e) { f.msg.className = 'msg err'; f.msg.textContent = e.message; }
+}
+
+async function refresh() {
+  const r = await fetch('/owner/api/state', { headers: H, cache: 'no-store' });
+  if (!r.ok) return;
+  const s = await r.json();
+  document.getElementById('sub').textContent = 'Signed in as ' + s.me + '.';
+  const list = document.getElementById('list');
+  const names = new Set(s.containers.map(c => c.name));
+  for (const n of Object.keys(cards)) if (!names.has(n)) { cards[n].card.remove(); delete cards[n]; }
+  for (const c of s.containers) {
+    if (!cards[c.name]) { cards[c.name] = build(c); list.append(cards[c.name].card); }
+    fill(cards[c.name], c, false);
+  }
+  if (!s.containers.length) list.textContent = 'No other containers are running.';
+}
+refresh(); setInterval(refresh, 4000);
+</script>
+</body>
+</html>

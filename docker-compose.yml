@@ -1,0 +1,23 @@
+# The gateway. Start it once, then choose who can open each container from its owner page.
+name: docker-container-gate
+
+services:
+  docker-container-gate:
+    build: ./app
+    container_name: docker-container-gate
+    restart: unless-stopped
+    environment:
+      TS_HOSTNAME: docker-container-gate   # the node name on your tailnet, change it here if you want another
+      GATE_NETWORK: gate-net
+    volumes:
+      - gate-state:/var/lib/tsnet
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - gate-net
+
+networks:
+  gate-net:
+    name: gate-net   # fixed name so other compose projects can join it as an external network
+
+volumes:
+  gate-state:

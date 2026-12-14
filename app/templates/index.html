@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docker-container-gate</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:32px 0 12px; }
+  .sub { color:var(--muted); margin:0; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px 20px; }
+  .who { display:flex; gap:16px; align-items:center; }
+  .avatar { width:52px; height:52px; border-radius:50%; background:var(--border); flex:none; object-fit:cover; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:6px 16px; margin:14px 0 0; }
+  dt { color:var(--muted); } dd { margin:0; word-break:break-word; }
+  code { font:13px ui-monospace,Menlo,monospace; background:#0d1117; border:1px solid var(--border); border-radius:5px; padding:1px 6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
+  a.app { color:inherit; text-decoration:none; } a.app:hover .card { border-color:var(--accent); }
+  .name { font-weight:600; font-size:16px; } .image { color:var(--muted); font-size:13px; margin:2px 0 10px; word-break:break-all; }
+  .badge { font-size:12px; border:1px solid var(--border); border-radius:999px; padding:2px 10px; }
+  .ownerlink { float:right; font-size:13px; color:var(--accent); text-decoration:none; border:1px solid #1f6feb; border-radius:999px; padding:2px 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>docker-container-gate {{if .Owner}}<a class="ownerlink" href="/owner">Owner page</a>{{end}}</h1>
+  <p class="sub">Identity-aware access to Docker containers{{if .Host}} on <code>{{.Host}}</code>{{end}}</p>
+
+  {{if .Me.Guest}}
+  <h2>Your connection</h2>
+  <div class="card">
+    {{if .Me.Unresolved}}
+    <strong>Connected, but not identified</strong>
+    <p>Your connection came from <code>{{.Me.Peer}}</code>, but Tailscale could not say who you are ({{.Me.Unresolved}}).
+       Only public apps are shown. Check this device is signed in to Tailscale on the tailnet, then reload.</p>
+    {{else}}
+    <strong>Anonymous public guest</strong>
+    <p>You arrived without a Tailscale identity, so only public apps are shown. To see more, connect to Tailscale and open this same address.</p>
+    {{end}}
+  </div>
+  {{else}}
+  <h2>Your Tailscale identity</h2>
+  <div class="card">
+    <div class="who">
+      {{if .Me.PicURL}}<img class="avatar" src="{{.Me.PicURL}}" alt="">{{else}}<div class="avatar"></div>{{end}}
+      <strong>{{if .Me.DisplayName}}{{.Me.DisplayName}}{{else}}{{.Me.Login}}{{end}}</strong>
+    </div>
+    <dl>
+      <dt>Login</dt><dd><code>{{.Me.Login}}</code></dd>
+      <dt>Device</dt><dd><code>{{.Me.Node}}</code></dd>
+      {{if .Owner}}<dt>Role</dt><dd>Node owner</dd>{{end}}
+    </dl>
+  </div>
+  {{end}}
+
+  <h2>Apps you can open</h2>
+  {{if .Apps}}<div class="grid">{{range .Apps}}
+    <a class="app" href="{{.Href}}"><div class="card">
+      <div class="name">{{.Name}}</div>
+      <div class="image">{{.Image}}</div>
+      <span class="badge">{{.Badge}}</span>
+    </div></a>{{end}}
+  </div>{{else}}<p class="sub">No apps are shared with you right now.</p>{{end}}
+</main>
+</body>
+</html>
