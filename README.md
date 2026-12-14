@@ -21,7 +21,7 @@
 > This is a small, basic example built to show identity aware networking with `tsnet`. It does what it says on the tin, but it is not production ready. 
 
 > [!TIP]
-> **Allergic to instructions? Let an AI do the talking.** 🤖
+> **Allergic to instructions? Let an LLM do the talking.** 🤖
 > Paste [this conversational setup prompt](SETUP_WITH_AN_LLM.md) into any AI assistant and it will walk you through installing the gateway and setting it up in Tailscale, one step at a time.
 
 ---
